@@ -34,6 +34,9 @@ private:
     void updateRemoteUi();
     static juce::var remoteInfoToVar(const ZeroLimitAudioProcessor::RemoteInfo& info);
     int remoteStatusTick { 0 };
+    // WebUI が Remote の状態を一度でも問い合わせたら true（それまでは Identify の点滅を取っておく。
+    //  Identify で DAW がこの画面を開いた直後は、まだページの読み込み中で合図が届かないため）
+    bool remoteUiReady { false };
     ZeroLimitAudioProcessor::RemoteInfo lastRemoteInfo;
 
     // リソースプロバイダ（Prod: 埋め込み ZIP, Dev: localhost:5173）

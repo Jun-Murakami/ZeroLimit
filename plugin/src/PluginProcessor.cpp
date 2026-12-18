@@ -637,6 +637,13 @@ void ZeroLimitAudioProcessor::setRemoteEnabled(bool enabled)
 #endif
 }
 
+#if ZEROLIMIT_ENABLE_REMOTE
+juce::VST3ClientExtensions* ZeroLimitAudioProcessor::getVST3ClientExtensions()
+{
+    return remote->vst3ClientExtensions();
+}
+#endif
+
 bool ZeroLimitAudioProcessor::consumeRemoteIdentifyRequest()
 {
 #if ZEROLIMIT_ENABLE_REMOTE
