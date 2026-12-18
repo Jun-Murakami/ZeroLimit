@@ -229,6 +229,15 @@ target_link_libraries(ZeroLimit PRIVATE
     $<$<NOT:$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>>:WebViewFiles>
 )
 
+# スマホリモート（JmRemote）の製品結線層
+if(ZEROLIMIT_ENABLE_REMOTE)
+    target_sources(ZeroLimit PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/remote/ZeroLimitRemote.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/remote/ZeroLimitRemote.h)
+    target_link_libraries(ZeroLimit PRIVATE jmremote::juce_adapter)
+    target_compile_definitions(ZeroLimit PRIVATE ZEROLIMIT_ENABLE_REMOTE=1)
+endif()
+
 # Windows 固有設定
 if(WIN32)
     target_compile_definitions(ZeroLimit PRIVATE

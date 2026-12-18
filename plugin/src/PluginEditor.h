@@ -30,6 +30,12 @@ public:
 private:
     void timerCallback() override;
 
+    // スマホリモート（JmRemote）: Remote ボタンの表示と、スマホの Identify による枠の点滅。
+    void updateRemoteUi();
+    static juce::var remoteInfoToVar(const ZeroLimitAudioProcessor::RemoteInfo& info);
+    int remoteStatusTick { 0 };
+    ZeroLimitAudioProcessor::RemoteInfo lastRemoteInfo;
+
     // リソースプロバイダ（Prod: 埋め込み ZIP, Dev: localhost:5173）
     using Resource = juce::WebBrowserComponent::Resource;
     std::optional<Resource> getResource(const juce::String& url) const;

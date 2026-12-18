@@ -79,6 +79,24 @@ endif()
 # 共有設定: 子ディレクトリへ渡すソースルート
 set(ZEROLIMIT_SRC_DIR "${CMAKE_SOURCE_DIR}/plugin/src")
 
+# スマホリモート（JmRemote）。JmRemote を公開するまでは既定で無効（OSS ビルドに影響しない）。
+#  有効化: -DZEROLIMIT_ENABLE_REMOTE=ON
+#  手元の JmRemote を使う: -DFETCHCONTENT_SOURCE_DIR_JMREMOTE=<JmRemote のパス>（タグ取得の代わり）
+option(ZEROLIMIT_ENABLE_REMOTE "Build the JmRemote smartphone remote" OFF)
+set(ZEROLIMIT_JMREMOTE_GIT_REPOSITORY "https://github.com/Jun-Murakami/JmRemote.git"
+    CACHE STRING "JmRemote repository (FetchContent)")
+set(ZEROLIMIT_JMREMOTE_GIT_TAG "v0.1.0" CACHE STRING "JmRemote tag to build against")
+if(ZEROLIMIT_ENABLE_REMOTE)
+    include(FetchContent)
+    FetchContent_Declare(jmremote
+        GIT_REPOSITORY "${ZEROLIMIT_JMREMOTE_GIT_REPOSITORY}"
+        GIT_TAG "${ZEROLIMIT_JMREMOTE_GIT_TAG}"
+        GIT_SHALLOW TRUE
+        SOURCE_SUBDIR cpp)
+    FetchContent_MakeAvailable(jmremote)
+    message(STATUS "JmRemote: ${jmremote_SOURCE_DIR}")
+endif()
+
 # プラグイン定義は plugin/CMakeLists.txt に分離
 add_subdirectory(plugin)
 
