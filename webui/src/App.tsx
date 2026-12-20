@@ -11,8 +11,23 @@ import {
   GainReductionMeterBar,
   LevelMeterBar,
   LoudnessMeterBar,
+  MeterHoldText,
 } from './components/VUMeter';
-import { formatDb, formatLkfs } from './utils/format';
+import {
+  ingestMeterUpdate,
+  readGr,
+  readInL,
+  readInLkfs,
+  readInR,
+  readOutL,
+  readOutLkfs,
+  readOutMax,
+  readOutR,
+  resetGrHold,
+  resetInHold,
+  resetMetersForMode,
+  resetOutHold,
+} from './store/meterStore';
 import { ReleaseSection } from './components/ReleaseSection';
 import { useHostShortcutForwarding } from './hooks/useHostShortcutForwarding';
 import { useGlobalZoomGuard } from './hooks/useGlobalZoomGuard';
@@ -25,10 +40,6 @@ import { WebDemoMenu, MENU_WIDE_QUERY, MENU_DRAWER_WIDTH } from './components/We
 const IS_WEB_MODE = import.meta.env.VITE_RUNTIME === 'web';
 import type { MeterUpdateData } from './types';
 import './App.css';
-
-// フェーダー/メーターの下限に合わせる（VUMeter.tsx 側と揃える）
-const MIN_DB = -30;
-const MIN_LKFS = -60;
 
 // APVTS のレンジは THRESHOLD / OUTPUT_GAIN 共に -30..0 dB。
 //  純粋関数なのでモジュールスコープに置き、effect 依存配列を安定させる。
@@ -55,34 +66,9 @@ function App() {
   //  メーター領域を広く取れるようにする（しきい値は ReleaseSection と揃える）。
   const isNarrow = useMediaQuery('(max-width: 440px)');
 
-  // メーター現在値（バー描画用）
-  const [inL, setInL] = useState(MIN_DB);
-  const [inR, setInR] = useState(MIN_DB);
-  const [outL, setOutL] = useState(MIN_DB);
-  const [outR, setOutR] = useState(MIN_DB);
-  const [grDb, setGrDb] = useState(0);
-  const [inLkfs, setInLkfs] = useState(MIN_LKFS);
-  const [outLkfs, setOutLkfs] = useState(MIN_LKFS);
-
-  // ピークホールド（数値表示用、クリックでリセット）
-  const [inHold, setInHold] = useState({ left: MIN_DB, right: MIN_DB });
-  const [outHold, setOutHold] = useState({ left: MIN_DB, right: MIN_DB });
-  const [grHold, setGrHold] = useState(0);
-  const [inLkfsHold, setInLkfsHold] = useState(MIN_LKFS);
-  const [outLkfsHold, setOutLkfsHold] = useState(MIN_LKFS);
-
-  const clampDb = (db: number) => Math.max(MIN_DB, Math.min(0, db));
-  const clampLkfs = (v: number) => Math.max(MIN_LKFS, Math.min(0, v));
-
-  const resetInHold = () => {
-    setInHold({ left: MIN_DB, right: MIN_DB });
-    setInLkfsHold(MIN_LKFS);
-  };
-  const resetOutHold = () => {
-    setOutHold({ left: MIN_DB, right: MIN_DB });
-    setOutLkfsHold(MIN_LKFS);
-  };
-  const resetGrHold = () => setGrHold(0);
+  // メーター現在値（バー描画用）とピークホールド（数値表示用、クリックでリセット）は
+  //  React の state にしない（store/meterStore.ts）。meterUpdate ごとに App 全体が再レンダしないよう、
+  //  バーはキャンバスへ直接描き、ホールド表示は表示テキストが変わったときだけ書き換える。
 
   // METERING_MODE パラメータ（APVTS 側）を useSyncExternalStore 経由で購読
   const { index: meterModeIndex, setIndex: setMeterModeIndexJuce } = useJuceComboBoxIndex('METERING_MODE');
@@ -93,26 +79,12 @@ function App() {
   const { index: displayModeIndex } = useJuceComboBoxIndex('DISPLAY_MODE');
   const isWaveformMode = displayModeIndex === 1;
 
-  // モード切替時に古い state をリセットしてちらつきを防ぐ。
+  // モード切替時に古い値をリセットしてちらつきを防ぐ。
   //  JUCE は選択モードに該当するデータしか送らないため、切替直後の一瞬、
-  //  UI は新モードで描画する一方で内部 state は旧モードの値のままになる。
+  //  UI は新モードで描画する一方で内部の値は旧モードのままになる。
   //  そのフレームで一時的に旧値が新モード UI 上に露出するのがちらつきの正体。
-  //  切替ハンドラで新モード側の state を MIN に落としておけば、次の meterUpdate 到着で
-  //  フレッシュな値に置き換わるまでの 1 フレームは "無音" 表示になって自然。
-  const resetMetersForMode = (nextIndex: number) => {
-    if (nextIndex === 2) {
-      setInLkfs(MIN_LKFS);
-      setOutLkfs(MIN_LKFS);
-      setInLkfsHold(MIN_LKFS);
-      setOutLkfsHold(MIN_LKFS);
-    } else {
-      setInL(MIN_DB); setInR(MIN_DB);
-      setOutL(MIN_DB); setOutR(MIN_DB);
-      setInHold({ left: MIN_DB, right: MIN_DB });
-      setOutHold({ left: MIN_DB, right: MIN_DB });
-    }
-  };
-
+  //  切替ハンドラで新モード側の値を MIN に落としておけば（meterStore の resetMetersForMode）、
+  //  次の meterUpdate 到着でフレッシュな値に置き換わるまでの 1 フレームは "無音" 表示になって自然。
   const cycleMeterMode = () => {
     const next = (meterModeIndex + 1) % MODES.length;
     resetMetersForMode(next);
@@ -222,49 +194,14 @@ function App() {
       const m = d as MeterUpdateData;
       const mode = typeof m.meteringMode === 'number' ? m.meteringMode : lastMeterModeRef.current;
 
-      // モード変化を検出したら、その新モード側の state を一旦 MIN にしてからフレッシュ値を入れる。
+      // モード変化を検出したら、その新モード側の値を一旦 MIN にしてからフレッシュ値を入れる。
       if (mode !== lastMeterModeRef.current) {
         lastMeterModeRef.current = mode;
-        if (mode === 2) {
-          setInLkfs(MIN_LKFS); setOutLkfs(MIN_LKFS);
-          setInLkfsHold(MIN_LKFS); setOutLkfsHold(MIN_LKFS);
-        } else {
-          setInL(MIN_DB); setInR(MIN_DB); setOutL(MIN_DB); setOutR(MIN_DB);
-          setInHold({ left: MIN_DB, right: MIN_DB });
-          setOutHold({ left: MIN_DB, right: MIN_DB });
-        }
+        resetMetersForMode(mode);
       }
 
-      if (mode === 2) {
-        const iL = m.input?.momentary ?? MIN_LKFS;
-        const oL = m.output?.momentary ?? MIN_LKFS;
-        setInLkfs(iL);
-        setOutLkfs(oL);
-        setInLkfsHold((p) => (iL > p ? clampLkfs(iL) : p));
-        setOutLkfsHold((p) => (oL > p ? clampLkfs(oL) : p));
-      } else {
-        const isRms = mode === 1;
-        const iL = (isRms ? m.input?.rmsLeft  : m.input?.truePeakLeft)  ?? MIN_DB;
-        const iR = (isRms ? m.input?.rmsRight : m.input?.truePeakRight) ?? MIN_DB;
-        const oL = (isRms ? m.output?.rmsLeft  : m.output?.truePeakLeft)  ?? MIN_DB;
-        const oR = (isRms ? m.output?.rmsRight : m.output?.truePeakRight) ?? MIN_DB;
-        setInL(iL); setInR(iR); setOutL(oL); setOutR(oR);
-        // hold 値は変化があった時のみ新オブジェクトを返して不要な再レンダーを抑える
-        setInHold((p) => {
-          const left = Math.max(p.left, clampDb(iL));
-          const right = Math.max(p.right, clampDb(iR));
-          return left === p.left && right === p.right ? p : { left, right };
-        });
-        setOutHold((p) => {
-          const left = Math.max(p.left, clampDb(oL));
-          const right = Math.max(p.right, clampDb(oR));
-          return left === p.left && right === p.right ? p : { left, right };
-        });
-      }
-
-      const gr = m.grDb ?? 0;
-      setGrDb(gr);
-      setGrHold((p) => (gr > p ? gr : p));
+      // 値とホールドは meterStore へ（React の state にしない）。描画は rAF でまとめて行われる。
+      ingestMeterUpdate(m, mode);
     });
     return () => juceBridge.removeEventListener(id);
   }, []);
@@ -651,15 +588,13 @@ function App() {
 
                   {/* 薄い GR */}
                   <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                    <GainReductionMeterBar grDb={grDb} width={thinBarWidth} height={meterAndFaderHeight} compact />
+                    <GainReductionMeterBar read={readGr} width={thinBarWidth} height={meterAndFaderHeight} compact />
                     <Tooltip title='Reset Hold'>
                       <Box
                         onClick={resetGrHold}
                         sx={{ mt: 0.25, display: 'flex', alignItems: 'center', justifyContent: 'center', height: 14, cursor: 'pointer', userSelect: 'none' }}
                       >
-                        <Typography variant='caption' sx={{ fontSize: '9px', width: thinBarWidth, textAlign: 'center', lineHeight: 1 }}>
-                          -{grHold.toFixed(1)}
-                        </Typography>
+                        <MeterHoldText kind='gr' fontSize='9px' width={thinBarWidth} />
                       </Box>
                     </Tooltip>
                   </Box>
@@ -667,7 +602,7 @@ function App() {
                   {/* 薄い OUT（merged: max(L,R) を単バーで） */}
                   <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                     <LevelMeterBar
-                      level={Math.max(outL, outR)}
+                      read={readOutMax}
                       label='OUT'
                       width={thinBarWidth}
                       height={meterAndFaderHeight}
@@ -677,9 +612,7 @@ function App() {
                         onClick={resetOutHold}
                         sx={{ mt: 0.25, display: 'flex', alignItems: 'center', justifyContent: 'center', height: 14, cursor: 'pointer', userSelect: 'none' }}
                       >
-                        <Typography variant='caption' sx={{ fontSize: '9px', width: thinBarWidth, textAlign: 'center', lineHeight: 1 }}>
-                          {formatDb(Math.max(outHold.left, outHold.right))}
-                        </Typography>
+                        <MeterHoldText kind='outMax' fontSize='9px' width={thinBarWidth} />
                       </Box>
                     </Tooltip>
                   </Box>
@@ -692,7 +625,7 @@ function App() {
                 <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: meterColumnWidth }}>
                   {meterMode === 'momentary' ? (
                     <>
-                      <LoudnessMeterBar lkfs={inLkfs} label='IN' width={meterColumnWidth} height={meterAndFaderHeight} />
+                      <LoudnessMeterBar read={readInLkfs} label='IN' width={meterColumnWidth} height={meterAndFaderHeight} />
                       <Tooltip title='Reset Hold'>
                         <Box
                         onClick={resetInHold}
@@ -706,9 +639,7 @@ function App() {
                           userSelect: 'none',
                         }}
                       >
-                          <Typography variant='caption' sx={{ fontSize: '10px', width: meterColumnWidth, textAlign: 'center', lineHeight: 1 }}>
-                            {formatLkfs(inLkfsHold)}
-                          </Typography>
+                          <MeterHoldText kind='inLkfs' fontSize='10px' width={meterColumnWidth} />
                         </Box>
                       </Tooltip>
                     </>
@@ -716,8 +647,8 @@ function App() {
                     <>
                       {/* バーと "L IN R" ラベル行。IN は中央に絶対配置 */}
                       <Box sx={{ position: 'relative', display: 'flex', gap: 0.25 }}>
-                        <LevelMeterBar level={inL} label='L' width={levelBarWidth} height={meterAndFaderHeight} />
-                        <LevelMeterBar level={inR} label='R' width={levelBarWidth} height={meterAndFaderHeight} />
+                        <LevelMeterBar read={readInL} label='L' width={levelBarWidth} height={meterAndFaderHeight} />
+                        <LevelMeterBar read={readInR} label='R' width={levelBarWidth} height={meterAndFaderHeight} />
                         <Typography
                           sx={{
                             position: 'absolute',
@@ -749,12 +680,8 @@ function App() {
                             userSelect: 'none',
                           }}
                         >
-                          <Typography variant='caption' sx={{ fontSize: '10px', width: levelBarWidth, textAlign: 'center', lineHeight: 1 }}>
-                            {formatDb(inHold.left)}
-                          </Typography>
-                          <Typography variant='caption' sx={{ fontSize: '10px', width: levelBarWidth, textAlign: 'center', lineHeight: 1 }}>
-                            {formatDb(inHold.right)}
-                          </Typography>
+                          <MeterHoldText kind='inL' fontSize='10px' width={levelBarWidth} />
+                          <MeterHoldText kind='inR' fontSize='10px' width={levelBarWidth} />
                         </Box>
                       </Tooltip>
                     </>
@@ -763,7 +690,7 @@ function App() {
 
                 {/* GR */}
                 <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <GainReductionMeterBar grDb={grDb} width={grBarWidth} height={meterAndFaderHeight} />
+                  <GainReductionMeterBar read={readGr} width={grBarWidth} height={meterAndFaderHeight} />
                   <Tooltip title='Reset Hold'>
                     <Box
                       onClick={resetGrHold}
@@ -777,9 +704,7 @@ function App() {
                         userSelect: 'none',
                       }}
                     >
-                      <Typography variant='caption' sx={{ fontSize: '10px', width: grBarWidth, textAlign: 'center', lineHeight: 1 }}>
-                        -{grHold.toFixed(1)}
-                      </Typography>
+                      <MeterHoldText kind='gr' fontSize='10px' width={grBarWidth} />
                     </Box>
                   </Tooltip>
                 </Box>
@@ -788,7 +713,7 @@ function App() {
                 <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: meterColumnWidth }}>
                   {meterMode === 'momentary' ? (
                     <>
-                      <LoudnessMeterBar lkfs={outLkfs} label='OUT' width={meterColumnWidth} height={meterAndFaderHeight} />
+                      <LoudnessMeterBar read={readOutLkfs} label='OUT' width={meterColumnWidth} height={meterAndFaderHeight} />
                       <Tooltip title='Reset Hold'>
                         <Box
                         onClick={resetOutHold}
@@ -802,17 +727,15 @@ function App() {
                           userSelect: 'none',
                         }}
                       >
-                          <Typography variant='caption' sx={{ fontSize: '10px', width: meterColumnWidth, textAlign: 'center', lineHeight: 1 }}>
-                            {formatLkfs(outLkfsHold)}
-                          </Typography>
+                          <MeterHoldText kind='outLkfs' fontSize='10px' width={meterColumnWidth} />
                         </Box>
                       </Tooltip>
                     </>
                   ) : (
                     <>
                       <Box sx={{ position: 'relative', display: 'flex', gap: 0.25 }}>
-                        <LevelMeterBar level={outL} label='L' width={levelBarWidth} height={meterAndFaderHeight} />
-                        <LevelMeterBar level={outR} label='R' width={levelBarWidth} height={meterAndFaderHeight} />
+                        <LevelMeterBar read={readOutL} label='L' width={levelBarWidth} height={meterAndFaderHeight} />
+                        <LevelMeterBar read={readOutR} label='R' width={levelBarWidth} height={meterAndFaderHeight} />
                         <Typography
                           sx={{
                             position: 'absolute',
@@ -844,12 +767,8 @@ function App() {
                             userSelect: 'none',
                           }}
                         >
-                          <Typography variant='caption' sx={{ fontSize: '10px', width: levelBarWidth, textAlign: 'center', lineHeight: 1 }}>
-                            {formatDb(outHold.left)}
-                          </Typography>
-                          <Typography variant='caption' sx={{ fontSize: '10px', width: levelBarWidth, textAlign: 'center', lineHeight: 1 }}>
-                            {formatDb(outHold.right)}
-                          </Typography>
+                          <MeterHoldText kind='outL' fontSize='10px' width={levelBarWidth} />
+                          <MeterHoldText kind='outR' fontSize='10px' width={levelBarWidth} />
                         </Box>
                       </Tooltip>
                     </>
