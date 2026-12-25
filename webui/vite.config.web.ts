@@ -101,7 +101,7 @@ function mergePublicWeb(): Plugin {
  * Web (SPA) ビルド用 Vite 設定。
  *
  * 主な違い:
- * 1. juce-framework-frontend-mirror → bridge/web/juce-shim.ts にエイリアス
+ * 1. @juce-framework/webview → bridge/web/juce-shim.ts にエイリアス
  * 2. bridge/juce → bridge/web/web-juce.ts にエイリアス
  * 3. 出力先: dist/ (Firebase Hosting 等にデプロイ)
  * 4. VITE_RUNTIME=web 環境変数
@@ -129,7 +129,7 @@ export default defineConfig({
     alias: [
       // JUCE ライブラリ → Web shim に差し替え
       {
-        find: 'juce-framework-frontend-mirror',
+        find: '@juce-framework/webview',
         replacement: resolvePath(__dirname, 'src/bridge/web/juce-shim.ts'),
       },
       // bridge/juce → Web 版ラッパーに差し替え

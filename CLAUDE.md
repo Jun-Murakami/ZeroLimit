@@ -50,7 +50,7 @@
 
 ### UI/UX 原則
 
-- ダークテーマ前提。MUI v7、`@fontsource/jost` をデフォルトフォントに使用
+- ダークテーマ前提。MUI v9、`@fontsource/jost` をデフォルトフォントに使用
 - メーターは HiDPI 対応 canvas で描画。視覚的な非線形スケール（中央 -15..-24 dB）
 - フェーダーは `ParameterFader` に一本化（Threshold / OutputGain 両方で共通）
 - 数値入力欄は `block-host-shortcuts` クラスでキーイベントの DAW 転送を抑制
@@ -76,7 +76,7 @@
 - `THRESHOLD`: float, -30..0 dB, 既定 0
 - `OUTPUT_GAIN`: float, -30..0 dB, 既定 0
 - `RELEASE_MS`: float, 0.01..1000 ms, log skew（lambda 形式 NormalisableRange）, 既定 1.0
-  - ⚠ frontend-mirror は lambda 形式 skew を認識できず skew=1 の線形換算になる。UI 側で「log 0..1 → ms → 線形 0..1」に変換して `setNormalisedValue` に渡す（`ReleaseSection.tsx:applyNormalised` 参照）
+  - ⚠ @juce-framework/webview は lambda 形式 skew を認識できず skew=1 の線形換算になる。UI 側で「log 0..1 → ms → 線形 0..1」に変換して `setNormalisedValue` に渡す（`ReleaseSection.tsx:applyNormalised` 参照）
 - `AUTO_RELEASE`: bool, 既定 true
 - `LINK`: bool, 既定 false
 - `METERING_MODE`: choice [Peak, RMS, Momentary], 既定 Peak

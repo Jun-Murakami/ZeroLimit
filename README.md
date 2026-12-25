@@ -1,6 +1,6 @@
 # ZeroLimit
 
-A **zero-latency** brickwall limiter for broadcast, streaming, and music mastering. Built with JUCE + WebView (Vite / React 19 / MUI 7). Ships as **VST3 / AU / AAX / Standalone** on Windows / macOS and **VST3 / LV2 / CLAP / Standalone** on Linux.
+A **zero-latency** brickwall limiter for broadcast, streaming, and music mastering. Built with JUCE + WebView (Vite / React 19 / MUI 9). Ships as **VST3 / AU / AAX / Standalone** on Windows / macOS and **VST3 / LV2 / CLAP / Standalone** on Linux.
 
 You can find the demo site running on WebAssembly here.
 https://zerolimit-demo.web.app/
@@ -203,7 +203,7 @@ ZeroLimit/
 │  │     ├─ MultibandLimiter.*    # Multiband wrapper
 │  │     └─ MomentaryProcessor.*  # ITU-R BS.1770-4 Momentary LKFS
 │  └─ CMakeLists.txt
-├─ webui/               # Vite + React 19 + MUI 7 frontend
+├─ webui/               # Vite + React 19 + MUI 9 frontend
 │  ├─ src/
 │  │  ├─ App.tsx
 │  │  ├─ components/{ParameterFader,VUMeter,ReleaseSection,LicenseDialog,...}.tsx

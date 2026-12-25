@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Jun Murakami
 /**
- * juce-framework-frontend-mirror の SliderState / ToggleState / ComboBoxState の
+ * @juce-framework/webview の SliderState / ToggleState / ComboBoxState の
  * Web 互換実装。JUCE WebView が無い環境でも同じインターフェースで動作する。
  */
 
@@ -53,7 +53,7 @@ export class WebSliderState
     this.scaledValue = opts.defaultScaled ?? this.toScaledFn(0.5);
   }
 
-  // juce-framework-frontend-mirror の SliderState.setNormalisedValue/getScaledValue 互換。
+  // @juce-framework/webview の SliderState.setNormalisedValue/getScaledValue 互換。
   setNormalisedValue(norm: number): void
   {
     const clamped = Math.max(0, Math.min(1, norm));
