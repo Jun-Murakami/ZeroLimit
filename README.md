@@ -1,6 +1,6 @@
 # ZeroLimit
 
-A **zero-latency** brickwall limiter for broadcast, streaming, and music mastering. Built with JUCE + WebView (Vite / React 19 / MUI 9). Ships as **VST3 / AU / AAX / Standalone** on Windows / macOS and **VST3 / LV2 / CLAP / Standalone** on Linux.
+A **zero-latency** brickwall limiter for broadcast, streaming, and music mastering. Built with JUCE + WebView (Vite / React 19 / MUI 9). Ships as **VST3 / AU / AAX / CLAP / Standalone** on Windows / macOS and **VST3 / LV2 / CLAP / Standalone** on Linux.
 
 You can find the demo site running on WebAssembly here.
 https://zerolimit-demo.web.app/
@@ -16,7 +16,7 @@ https://zerolimit-demo.web.app/
 - **Five-mode metering** — Input L/R, Gain Reduction, Output L/R, with Peak / RMS / Momentary LKFS (ITU-R BS.1770-4) switchable.
 - **Waveform display mode** — Pro-L style oscilloscope (~7 sec scrollback): input envelope, threshold line, and per-sample gain-reduction reflection. Switch on the fly between meter view and waveform view.
 - **Link** — Threshold ⇔ Output Gain move together while preserving their relative offset.
-- **Formats**: VST3, AU (macOS), AAX (when the SDK is present), LV2 / CLAP (Linux), Standalone.
+- **Formats**: VST3, AU (macOS), AAX (when the SDK is present), CLAP, LV2 (Linux), Standalone.
 
 ## Screenshot
 
@@ -32,7 +32,7 @@ The plugin window is resizable (minimum 447 × 390, default 453 × 470). Faders,
   - Linux: gcc 13+ / clang + the apt packages listed under [Building on Linux](#building-on-linux)
 - Node.js 18+ and npm (for the WebUI)
 - JUCE (included as a submodule)
-- `clap-juce-extensions` (also a git submodule, used only for the Linux CLAP target)
+- `clap-juce-extensions` (also a git submodule, used for the CLAP target on every platform)
 - Optional: AAX SDK for Pro Tools builds (drop at `aax-sdk/`)
 - Optional: Inno Setup 6 for the Windows installer
 
@@ -49,7 +49,7 @@ cd webui && npm install && cd ..
 
 # 3. Build (Windows)
 powershell -ExecutionPolicy Bypass -File build_windows.ps1 -Configuration Release
-# → produces releases/<VERSION>/ZeroLimit_<VERSION>_Windows_VST3_AAX_Standalone.zip
+# → produces releases/<VERSION>/ZeroLimit_<VERSION>_Windows_VST3_AAX_CLAP_Standalone.zip
 #   and (if Inno Setup 6 is installed) ZeroLimit_<VERSION>_Windows_Setup.exe
 
 # 3. Build (macOS)
@@ -83,7 +83,7 @@ Output:
 - Auto-installed: `~/.vst3/ZeroLimit.vst3`, `~/.lv2/ZeroLimit.lv2`, `~/.clap/ZeroLimit.clap`
 - Distribution zip: `releases/<VERSION>/ZeroLimit_<VERSION>_Linux_VST3_LV2_CLAP_Standalone.zip`
 
-LV2 and CLAP are gated behind `if(UNIX AND NOT APPLE)` in CMake, so existing Windows / macOS release flows are unaffected. AU and AAX are skipped on Linux as expected.
+LV2 is gated behind `if(UNIX AND NOT APPLE)` in CMake, so it is built on Linux only. CLAP is built on Windows, macOS and Linux. AU and AAX are skipped on Linux as expected.
 
 ### Manual CMake build (for development)
 
