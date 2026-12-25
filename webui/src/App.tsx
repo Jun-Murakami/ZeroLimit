@@ -546,7 +546,8 @@ function App() {
           </Box>
           <Typography
             variant='caption'
-            color='text.secondary'
+            // クレジットは本文と同じ明るさ (灰色ではヘッダーの地の色に沈む)
+            color='textPrimary'
             onClick={openLicenseDialog}
             sx={{ cursor: 'pointer' }}
             title='Licenses'
@@ -954,7 +955,7 @@ function App() {
         {IS_WEB_MODE && (
           <Typography
             variant='caption'
-            color='text.secondary'
+            color='textSecondary'
             sx={{ mt: 1, textAlign: 'center', maxWidth: 453, lineHeight: 1.8, px: 2 }}
           >
             A zero-latency brickwall limiter with multiband processing. DSP compiled to WebAssembly — running fully in your browser.
