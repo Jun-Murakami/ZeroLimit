@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "ParameterIDs.h"
 #include "KeyEventForwarder.h"
+#include "util/DiagnosticLog.h"
 #include "Version.h"
 
 // CMake 未構成時（IntelliSense/分岐切替直後など、生成済み Version.h が include パスに無い状態）でも
@@ -288,6 +289,25 @@ ZeroLimitAudioProcessorEditor::ZeroLimitAudioProcessorEditor(ZeroLimitAudioProce
                       }
                       completion(juce::var{ false });
                   })
+              // スマホリモート（JmRemote）
+              // - 引数: "status"（既定） / "toggle" / "set", <bool> / "check_hub"（hubRunning も返す。Remote ボタンを押したとき）
+              // - 戻り値: { available, enabled, running, connected, status }。変化は "remoteStatus" イベントでも届く
+              .withNativeFunction(
+                  juce::Identifier{"remote_action"},
+                  [this](const juce::Array<juce::var>& args,
+                         juce::WebBrowserComponent::NativeFunctionCompletion completion)
+                  {
+                      remoteUiReady = true;
+                      const juce::String action = (args.size() >= 1) ? args[0].toString() : juce::String{"status"};
+                      if (action == "toggle")
+                          audioProcessor.setRemoteEnabled(!audioProcessor.getRemoteInfo().enabled);
+                      else if (action == "set" && args.size() >= 2)
+                          audioProcessor.setRemoteEnabled(static_cast<bool>(args[1]));
+                      auto result = remoteInfoToVar(audioProcessor.getRemoteInfo());
+                      if (action == "check_hub")
+                          result.getDynamicObject()->setProperty("hubRunning", audioProcessor.isRemoteHubRunning());
+                      completion(result);
+                  })
               .withNativeFunction(
                   juce::Identifier{"open_url"},
                   [](const juce::Array<juce::var>& args,
@@ -356,7 +376,12 @@ ZeroLimitAudioProcessorEditor::ZeroLimitAudioProcessorEditor(ZeroLimitAudioProce
     if (useLocalDevServer)
         webView.goToURL(LOCAL_DEV_SERVER_ADDRESS);
     else
+    {
+        startupMonitor = std::make_unique<wvdiag::WebViewStartupMonitor>(
+            *this, webView, ZEROLIMIT_PRODUCT_NAME, ZEROLIMIT_VERSION_STRING,
+            wvdiag::DiagnosticLog::getLogDirectory(), &wvdiag::DiagnosticLog::log);
         webView.goToURL(juce::WebBrowserComponent::getResourceProviderRoot());
+    }
 
     // 一部ホスト（Pro Tools AAX, Cubase など）はコンストラクタ中の setSize を無視したり、
     //  独自保存サイズで最初の resized() を呼ぶため、次のメッセージループで復元サイズへ強制復帰させる。
@@ -368,6 +393,9 @@ ZeroLimitAudioProcessorEditor::ZeroLimitAudioProcessorEditor(ZeroLimitAudioProce
             safeSelf->setSize(restoreW, restoreH);
     });
 
+    // メーターは Processor の共有スナップショットから読む（スマホリモートと減衰を二重に進めない）
+    audioProcessor.acquireMeterSnapshot();
+
     // 60Hz。メーター / 波形 / DPI ポーリングの駆動源。
     //  ディスプレイ vsync と合い、波形ラン描画が 30Hz より滑らかに見える。
     startTimerHz(60);
@@ -377,6 +405,7 @@ ZeroLimitAudioProcessorEditor::~ZeroLimitAudioProcessorEditor()
 {
     isShuttingDown.store(true, std::memory_order_release);
     stopTimer();
+    audioProcessor.releaseMeterSnapshot();
 
 #if JUCE_LINUX || JUCE_BSD
     // 保留中のリサイズ ack completion は呼ばずに破棄（破棄中の WebView へのコールバックを避ける）。
@@ -480,6 +509,8 @@ void ZeroLimitAudioProcessorEditor::applyWindowResize(
     //  （resized() が再発火する）まで保留する。JS は往復1件ずつ送るようになり、高頻度送信で
     //  ホストがリクエストを取りこぼす齟齬（黒残り/見切れ）を防ぐ。
     resolveResizeAck();  // 以前の保留が残っていれば先に解決（安全策）
+    // 再同期ジグルの 1px 戻しが残っていれば取り消す。残すと次の tick が、この要求を古いサイズで上書きする。
+    resyncStep2Pending = false;
     lastResizeActivityMs = juce::Time::getMillisecondCounter();
     settleReconcileDone = false;
 
@@ -510,6 +541,9 @@ ZeroLimitAudioProcessorEditor::getResource(const juce::String& url) const
     juce::ignoreUnused(url);
     return std::nullopt;
    #else
+    if (startupMonitor != nullptr)
+        startupMonitor->pageRequested(url);
+
     #if __has_include(<WebViewFiles.h>)
     const auto cleaned = url.startsWith("/") ? url.substring(1) : url;
     const auto resourcePath = cleaned.isEmpty() ? juce::String("index.html") : cleaned;
@@ -535,6 +569,9 @@ void ZeroLimitAudioProcessorEditor::handleSystemAction(const juce::Array<juce::v
         // 現状は "ready" を受けて状態を返すだけ。必要に応じて拡張。
         if (action == "ready")
         {
+            if (startupMonitor != nullptr)
+                startupMonitor->frontendReady();
+
             juce::DynamicObject::Ptr init{ new juce::DynamicObject{} };
             init->setProperty("pluginName", "ZeroLimit");
             init->setProperty("version", ZEROLIMIT_VERSION_STRING);
@@ -632,38 +669,12 @@ void ZeroLimitAudioProcessorEditor::timerCallback()
     pollAndMaybeNotifyDpiChange();
    #endif
 
-    // メーター減衰係数（60Hz タイマで約 20 dB/sec のリリースカーブ相当）。
-    //  30Hz の 0.93 を per-second 保持率換算すると 0.93^30 ≈ 0.113。
-    //  60Hz 同等にするには x^60 = 0.113 → x ≈ 0.965。
-    //  - Peak/RMS: 新値は processBlock が atomicMaxFloat で突き上げる。
-    //              UI タイマは毎フレーム係数を掛けて徐々に戻す（アタック瞬時・リリース指数）。
-    //  - GR:       1.0（リダクション無し）に向かってインバース減衰する。
-    //  - Momentary は内部で 400ms スライディング窓の積算を持つため decay 不要。
-    constexpr float kPeakDecay = 0.965f;
-    constexpr float kRmsDecay  = 0.965f;
-    constexpr float kGrDecay   = 0.965f;
+    updateRemoteUi();
 
-    auto readAndDecayMax = [](std::atomic<float>& slot, float decay) noexcept
-    {
-        float cur = slot.load(std::memory_order_relaxed);
-        float next = cur * decay;
-        while (! slot.compare_exchange_weak(cur, next,
-                                             std::memory_order_acq_rel,
-                                             std::memory_order_relaxed))
-            next = cur * decay;
-        return cur;
-    };
-
-    auto readAndDecayTowardsOne = [](std::atomic<float>& slot, float decay) noexcept
-    {
-        float cur = slot.load(std::memory_order_relaxed);
-        float next = 1.0f - (1.0f - cur) * decay;
-        while (! slot.compare_exchange_weak(cur, next,
-                                             std::memory_order_acq_rel,
-                                             std::memory_order_relaxed))
-            next = 1.0f - (1.0f - cur) * decay;
-        return cur;
-    };
+    // メーター値は Processor の共有スナップショット（60Hz で区間最大を読んで約 20 dB/sec で減衰させた値。
+    //  読み手が Editor とスマホリモートの 2 つになっても減衰の速さは変わらない）。
+    //  Momentary は内部で 400ms スライディング窓の積算を持つため decay 不要。
+    const auto snapshot = audioProcessor.getMeterSnapshot();
 
     // モード選択を取得
     int meteringMode = 0;
@@ -673,18 +684,17 @@ void ZeroLimitAudioProcessorEditor::timerCallback()
             meteringMode = choice->getIndex();
     }
 
-    // どのモードでも atomic を空に近づけるため、毎フレーム Peak/RMS 両方 decay 読み取り。
-    const float inPeakL  = readAndDecayMax(audioProcessor.inPeakAccumL,  kPeakDecay);
-    const float inPeakR  = readAndDecayMax(audioProcessor.inPeakAccumR,  kPeakDecay);
-    const float outPeakL = readAndDecayMax(audioProcessor.outPeakAccumL, kPeakDecay);
-    const float outPeakR = readAndDecayMax(audioProcessor.outPeakAccumR, kPeakDecay);
+    const float inPeakL  = snapshot.inPeakL;
+    const float inPeakR  = snapshot.inPeakR;
+    const float outPeakL = snapshot.outPeakL;
+    const float outPeakR = snapshot.outPeakR;
 
-    const float inRmsL  = readAndDecayMax(audioProcessor.inRmsAccumL,  kRmsDecay);
-    const float inRmsR  = readAndDecayMax(audioProcessor.inRmsAccumR,  kRmsDecay);
-    const float outRmsL = readAndDecayMax(audioProcessor.outRmsAccumL, kRmsDecay);
-    const float outRmsR = readAndDecayMax(audioProcessor.outRmsAccumR, kRmsDecay);
+    const float inRmsL  = snapshot.inRmsL;
+    const float inRmsR  = snapshot.inRmsR;
+    const float outRmsL = snapshot.outRmsL;
+    const float outRmsR = snapshot.outRmsR;
 
-    const float minGainLin = readAndDecayTowardsOne(audioProcessor.minGainAccum, kGrDecay);
+    const float minGainLin = snapshot.minGainLin;
 
     const double grDb = (minGainLin >= 1.0f)
                             ? 0.0
@@ -767,5 +777,35 @@ void ZeroLimitAudioProcessorEditor::timerCallback()
             wf->setProperty("grDb",  grDbs);
             webView.emitEventIfBrowserIsVisible("waveformUpdate", wf.get());
         }
+    }
+}
+
+juce::var ZeroLimitAudioProcessorEditor::remoteInfoToVar(const ZeroLimitAudioProcessor::RemoteInfo& info)
+{
+    juce::DynamicObject::Ptr obj { new juce::DynamicObject{} };
+    obj->setProperty("available", info.available);
+    obj->setProperty("enabled", info.enabled);
+    obj->setProperty("running", info.running);
+    obj->setProperty("connected", info.connected);
+    obj->setProperty("status", info.status);
+    return juce::var(obj.get());
+}
+
+void ZeroLimitAudioProcessorEditor::updateRemoteUi()
+{
+    // スマホの "Identify": プラグイン枠を点滅させて、どのインスタンスか見分けられるようにする
+    if (remoteUiReady && audioProcessor.consumeRemoteIdentifyRequest())
+        webView.emitEventIfBrowserIsVisible("remoteIdentify", juce::var{ true });
+
+    // 接続状態は変化したときだけ WebUI へ送る（timerCallback は 60Hz なので約 4Hz で確認）
+    if (++remoteStatusTick < 15)
+        return;
+    remoteStatusTick = 0;
+    const auto info = audioProcessor.getRemoteInfo();
+    if (info.available && (info.enabled != lastRemoteInfo.enabled || info.running != lastRemoteInfo.running
+                           || info.connected != lastRemoteInfo.connected || info.status != lastRemoteInfo.status))
+    {
+        lastRemoteInfo = info;
+        webView.emitEventIfBrowserIsVisible("remoteStatus", remoteInfoToVar(info));
     }
 }

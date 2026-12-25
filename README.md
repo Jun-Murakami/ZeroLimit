@@ -1,6 +1,6 @@
 # ZeroLimit
 
-A **zero-latency** brickwall limiter for broadcast, streaming, and music mastering. Built with JUCE + WebView (Vite / React 19 / MUI 7). Ships as **VST3 / AU / AAX / Standalone** on Windows / macOS and **VST3 / LV2 / CLAP / Standalone** on Linux.
+A **zero-latency** brickwall limiter for broadcast, streaming, and music mastering. Built with JUCE + WebView (Vite / React 19 / MUI 9). Ships as **VST3 / AU / AAX / Standalone** on Windows / macOS and **VST3 / LV2 / CLAP / Standalone** on Linux.
 
 You can find the demo site running on WebAssembly here.
 https://zerolimit-demo.web.app/
@@ -70,7 +70,7 @@ sudo apt install -y \
   libasound2-dev libjack-jackd2-dev libcurl4-openssl-dev \
   libfreetype-dev libfontconfig1-dev \
   libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
-  libxinerama-dev libxrandr-dev libxrender-dev \
+  libxinerama-dev libxrandr-dev libxrender-dev libxi-dev \
   libwebkit2gtk-4.1-dev libglu1-mesa-dev mesa-common-dev libgtk-3-dev
 
 git submodule update --init --recursive   # JUCE + clap-juce-extensions
@@ -203,7 +203,7 @@ ZeroLimit/
 │  │     ├─ MultibandLimiter.*    # Multiband wrapper
 │  │     └─ MomentaryProcessor.*  # ITU-R BS.1770-4 Momentary LKFS
 │  └─ CMakeLists.txt
-├─ webui/               # Vite + React 19 + MUI 7 frontend
+├─ webui/               # Vite + React 19 + MUI 9 frontend
 │  ├─ src/
 │  │  ├─ App.tsx
 │  │  ├─ components/{ParameterFader,VUMeter,ReleaseSection,LicenseDialog,...}.tsx

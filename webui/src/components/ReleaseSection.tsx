@@ -82,12 +82,12 @@ export const ReleaseSection: React.FC = () => {
   }, [releaseMs]);
 
   // 書き込み: 正規化 0..1 を受けて JUCE に反映。
-  //  ここで渡す t は「我々の log スケール上の 0..1」なので、frontend-mirror に
+  //  ここで渡す t は「我々の log スケール上の 0..1」なので、@juce-framework/webview に
   //  そのまま setNormalisedValue させると値がずれる。
-  //  frontend-mirror は lambda 形式の NormalisableRange を認識できず、skew=1 の
-  //  線形換算しか行わない（juce-framework-frontend-mirror の normalisedToScaledValue 参照）。
+  //  @juce-framework/webview は lambda 形式の NormalisableRange を認識できず、skew=1 の
+  //  線形換算しか行わない（@juce-framework/webview の normalisedToScaledValue 参照）。
   //  そこで一旦 ms に変換 → 線形 [0,1] に戻す → setNormalisedValue に渡す。
-  //  こうすると frontend-mirror が線形で計算した scaled 値 = 我々の ms になり、
+  //  こうすると @juce-framework/webview が線形で計算した scaled 値 = 我々の ms になり、
   //  C++ 側のパラメータ（log NormalisableRange）と同じ値で握手できる。
   // setNormalised は useJuceSliderValue 内で useCallback 済み（state ごとに安定）なので、
   //  これを依存にした useCallback で applyNormalised も安定参照になる（effect の再購読を防ぐ）。

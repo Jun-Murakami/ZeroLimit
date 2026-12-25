@@ -21,6 +21,8 @@ import LicenseDialog from './components/LicenseDialog';
 import { WebTransportBar } from './components/WebTransportBar';
 import { WaveformView } from './components/WaveformView';
 import { WebDemoMenu, MENU_WIDE_QUERY, MENU_DRAWER_WIDTH } from './components/WebDemoMenu';
+import { RemoteButton } from './components/RemoteButton';
+import { useRemote } from './hooks/useRemote';
 
 const IS_WEB_MODE = import.meta.env.VITE_RUNTIME === 'web';
 import type { MeterUpdateData } from './types';
@@ -46,6 +48,8 @@ const MODE_LABEL: Record<MeterMode, string> = {
 };
 
 function App() {
+  // スマホリモート（JmRemote）の Remote ボタンと、スマホの Identify による枠の点滅
+  const remote = useRemote(IS_WEB_MODE);
   useHostShortcutForwarding();
   useGlobalZoomGuard();
 
@@ -475,6 +479,10 @@ function App() {
               p: 2,
               pt: 0,
               overflow: 'hidden',
+              // スマホの Identify: どのインスタンスか分かるよう枠を点滅させる
+              ...(remote.identifyFlash
+                ? { outline: '3px solid', outlineColor: 'secondary.main', outlineOffset: -3 }
+                : {}),
             }
         }
       >
@@ -532,9 +540,14 @@ function App() {
           >
             ZeroLimit
           </Typography>
+          {/* スマホリモート（JmRemote）。クレジットの左に置く */}
+          <Box sx={{ mr: 1, display: 'flex' }}>
+            <RemoteButton info={remote.info} onToggle={() => void remote.toggle()} />
+          </Box>
           <Typography
             variant='caption'
-            color='text.secondary'
+            // クレジットは本文と同じ明るさ (灰色ではヘッダーの地の色に沈む)
+            color='textPrimary'
             onClick={openLicenseDialog}
             sx={{ cursor: 'pointer' }}
             title='Licenses'
@@ -942,7 +955,7 @@ function App() {
         {IS_WEB_MODE && (
           <Typography
             variant='caption'
-            color='text.secondary'
+            color='textSecondary'
             sx={{ mt: 1, textAlign: 'center', maxWidth: 453, lineHeight: 1.8, px: 2 }}
           >
             A zero-latency brickwall limiter with multiband processing. DSP compiled to WebAssembly — running fully in your browser.

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Box, Slider, Input, Typography } from '@mui/material';
 import { styled, lighten, darken } from '@mui/material/styles';
-import { getSliderState } from 'juce-framework-frontend-mirror';
+import { getSliderState } from '@juce-framework/webview';
 
 interface GainFaderProps {
   /** 直接バインドする JUCE パラメータID（例: 'HOST_GAIN', 'PLAYLIST_GAIN'） */
