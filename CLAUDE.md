@@ -28,6 +28,15 @@
   - APVTS とは `useJuceParam.ts` 経由で `useSyncExternalStore` 購読（tearing-free）
   - フェーダー / トグル / コンボは Web*Relay + Web*ParameterAttachment で双方向同期
   - メーターは 30Hz で `meterUpdate` イベントを購読して canvas 描画
+  - メーター値とピークホールドは React の state にしない（`store/meterStore.ts`）。`App` の `meterUpdate` 購読が
+    ストアへ書き込み、rAF 1 回にまとめて通知する。バー（`VUMeter.tsx`）はキャンバスへ直接描き（値が同じなら描かない）、
+    ホールド表示（`MeterHoldText`）は表示テキストが変わったときだけ `textContent` を書き換える。
+    以前は `App` の state だったため、`meterUpdate` ごとに `App` 全体（フェーダー・Release セクション含む）が再レンダしていた。
+  - キャンバスのサイズは変わったときだけ設定し直し（同じ値でも代入するとバッキングストアの作り直しになる）、
+    解像度は最大 2 倍（`components/meterCanvas.ts`）。グラデーションはサイズごとに 1 回、GR メーターの目盛りは画像に一度だけ描く。
+  - `WaveformView` はキャンバス 3 枚（base: 背景・グリッド / wave: 波形・超過・GR / overlay: dB ラベル・Threshold 線）を重ね、
+    それぞれ変わったときだけ描き直す（wave は新しい slice / Threshold、overlay はサイズ / Threshold。描画は rAF にまとめる）。
+    Threshold は値を購読せず `valueChangedEvent` から直接描き直すので、ドラッグ中も再レンダしない。
 - **リミッタ方針**: アタック即時（`targetGain = threshold / |x|`）、リリースは時定数ベース。L/R 共通のゲイン（リンク）で位相崩れを防止
 
 ### マルチバンド構成
@@ -87,6 +96,8 @@
 
 - 外部ストア購読は `useSyncExternalStore`（`hooks/useJuceParam.ts`）。tearing-free で StrictMode 安全。
 - `App.tsx` は THRESHOLD / OUTPUT_GAIN の state 参照のみ必要（mirror ロジック用）なので、value 購読しない `useJuceSliderState` を使い、App 全体の不要な再レンダーを避ける。
+- パラメータ値はそれを表示する部品で購読する（フェーダーは `ParameterFader`、Release は `ReleaseSection`）。ドラッグで再レンダするのはその部品だけ。
+- `eslint-disable`（react-hooks のルール）を書いたコンポーネントは React Compiler が最適化しない。依存配列は素直に書く（`ParameterFader` のホイールなど）。React Compiler は `??=` も扱えないので、コンポーネント内では `if (!x) x = …` と書く。
 - `useEffect` は最小限。STEP1: React 18/19 フックで代替できないか検討 / STEP2: アンチパターン該当チェック / STEP3: 残った正当な useEffect はクリーンアップ必須。
 - `useEffectEvent` は stable だが、JUCE の `valueChangedEvent` から呼ぶと commit タイミングの race でワブリング／ループ発生の実績あり。**JUCE 由来のコールバックでは Latest Ref Pattern を使う**のが安全。
 - Latest Ref Pattern: `const xRef = useRef(x); xRef.current = x;` を render 中に実行。

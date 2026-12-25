@@ -146,7 +146,7 @@ The center panel can be toggled between the conventional 5-bar meter array and o
 - **Above-threshold region (light gray)** — the portion of the virtual input envelope that would exceed threshold. Rendered as a muted overlay.
 - **Gain-reduction reflection (red)** — mirrored below the threshold line in real-time. The depth at each slice represents the *actual* per-sample gain applied by the limiter, not a simple input-above-threshold calculation, so the envelope reflects release-envelope behavior faithfully.
 - **Right-side strip** — a thin GR bar + OUT meter remain visible even in waveform view so level and reduction can still be read at a glance. Metering mode is pinned to Peak here.
-- **Performance** — canvas drawing is paused during window resize to keep drag interactions smooth; it resumes automatically once the ResizeObserver settles.
+- **Performance** — canvas drawing is paused during window resize to keep drag interactions smooth; it resumes automatically once the ResizeObserver settles. The view is three stacked canvases (background + grid / waveform / dB labels + threshold line), each redrawn only when what it shows changes, and meter values never go through React state (the bars and peak-hold read-outs are painted straight from a small store on `requestAnimationFrame`).
 
 Internally the DSP tracks per-sample gain (limiter's applied value, or the per-sample minimum across bands in multi-band mode) into a scratch buffer, so the visualization resolution is decoupled from the DAW's block size.
 
@@ -208,6 +208,7 @@ ZeroLimit/
 │  │  ├─ App.tsx
 │  │  ├─ components/{ParameterFader,VUMeter,ReleaseSection,LicenseDialog,...}.tsx
 │  │  ├─ hooks/{useJuceParam,useHostShortcutForwarding,...}.ts
+│  │  ├─ store/meterStore.ts      # Meter values + peak holds outside React state
 │  │  └─ bridge/juce.ts
 │  └─ package.json
 ├─ wasm/                # Pure-C++ port of the DSP, compiled to WebAssembly via Emscripten

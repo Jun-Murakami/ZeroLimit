@@ -210,6 +210,9 @@ export const ParameterFader: React.FC<ParameterFaderProps> = ({
   });
 
   // ホイール（非パッシブ）
+  //  applyValue(v) と同じ setScaled(v, min, max) を直接呼び、依存配列を素直に書く
+  //  （eslint-disable があると React Compiler がこのコンポーネントを最適化しないため）。
+  //  setScaled は useJuceSliderValue 内で useCallback 済みなので、再購読は min/max/step が変わったときだけ。
   const wheelRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = wheelRef.current;
@@ -219,14 +222,13 @@ export const ParameterFader: React.FC<ParameterFaderProps> = ({
       const direction = -event.deltaY > 0 ? 1 : -1;
       const fine = event.shiftKey || event.ctrlKey || event.metaKey || event.altKey;
       const step = fine ? wheelStepFine : wheelStep;
-      applyValue(valueRef.current + step * direction);
+      setScaled(valueRef.current + step * direction, min, max);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       el.removeEventListener('wheel', onWheel as EventListener);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [min, max, wheelStep, wheelStepFine]);
+  }, [setScaled, min, max, wheelStep, wheelStepFine]);
 
   // 数値入力欄のホイール / 縦ドラッグ
   const inputElRef = useRef<HTMLInputElement | null>(null);
