@@ -23,6 +23,19 @@ https://zerolimit-demo.web.app/
 <img width="747" height="819" alt="image" src="https://github.com/user-attachments/assets/e28971f9-7c49-4d21-bf13-31abb0751554" />
 The plugin window is resizable (minimum 447 × 390, default 453 × 470). Faders, meters, the waveform canvas, and the multiband band selector all stretch fluidly.
 
+## Using the plugin in GarageBand
+
+The first time you insert ZeroLimit in GarageBand, macOS may ask whether to lower GarageBand's security settings. It asks because the plugin declares that it uses files and the network.
+
+1. Choose the button that lowers the security settings.
+2. Quit GarageBand and open it again. Until you do, the plugin shows a warning mark and its window does not open.
+
+You only need to do this once. Logic Pro does not need this step.
+
+## Remote control from your phone
+
+ZeroLimit 1.5.0 and later can be controlled from a phone or tablet on the same Wi-Fi, with nothing to install on the phone. Install **JmRemote Hub** on the computer that runs your DAW and pair your phone with a QR code. We recommend adding the page to your phone's Home Screen, so that you can open it with one tap. See [JmRemote](https://github.com/Jun-Murakami/JmRemote#readme) for the setup.
+
 ## Requirements
 
 - CMake 3.22+
