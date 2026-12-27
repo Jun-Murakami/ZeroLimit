@@ -18,7 +18,7 @@ namespace zl::remote
 
     // pluginType "zerolimit":
     //  - パラメータ: THRESHOLD / OUTPUT_GAIN / LINK / AUTO_RELEASE / RELEASE_MS / MODE / BAND_COUNT /
-    //    METERING_MODE / DISPLAY_MODE
+    //    METERING_MODE / DISPLAY_MODE / BYPASS
     //  - メーター（Editor と同じ共有スナップショット）:
     //      inPeakL, inPeakR, outPeakL, outPeakR, inRmsL, inRmsR, outRmsL, outRmsR（dBFS、下限 -60）
     //      inMomentary, outMomentary（LKFS）、grDb（0 以上の dB）

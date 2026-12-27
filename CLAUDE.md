@@ -91,6 +91,7 @@
 - `METERING_MODE`: choice [Peak, RMS, Momentary], 既定 Peak
 - `MODE`: choice [Single, Multi], 既定 **Multi**
 - `BAND_COUNT`: choice [3 Band, 4 Band, 5 Band], 既定 **3 Band**
+- `BYPASS`: bool, 既定 false。DAW のバイパスも同じパラメータ（`getBypassParameter`。LV2 だけは nullptr）。処理は続けたまま、`util/BypassSwitch.h` が 10ms のクロスフェードで入力の音に切り替える。GR の表示は 0
 
 ### React 設計方針
 

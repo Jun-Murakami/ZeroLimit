@@ -322,6 +322,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout ZeroLimitAudioProcessor::cre
         juce::StringArray{ "3 Band", "4 Band", "5 Band" },
         0));
 
+    // BYPASS: DAW のバイパスとスマホのバイパスボタン。
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
+        zl::id::BYPASS,
+        "Bypass",
+        false));
+
     return { params.begin(), params.end() };
 }
 
@@ -337,9 +343,20 @@ void ZeroLimitAudioProcessor::setCurrentProgram(int) {}
 const juce::String ZeroLimitAudioProcessor::getProgramName(int) { return {}; }
 void ZeroLimitAudioProcessor::changeProgramName(int, const juce::String&) {}
 
+juce::AudioProcessorParameter* ZeroLimitAudioProcessor::getBypassParameter() const
+{
+    // LV2 では DAW のバイパスが別の口（lv2:enabled）で届き、ここで返したパラメータは毎ブロック上書きされて
+    //  スマホから切り替えられない。返さなければ、DAW のバイパスは JUCE が、スマホのバイパスは processBlock が扱う
+    if (wrapperType == wrapperType_LV2)
+        return nullptr;
+    return parameters.getParameter(zl::id::BYPASS.getParamID());
+}
+
 void ZeroLimitAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     limiter.prepare(sampleRate, getTotalNumOutputChannels());
+    bypassSwitch.prepare(sampleRate, getMainBusNumOutputChannels(), samplesPerBlock,
+                         parameters.getRawParameterValue(zl::id::BYPASS.getParamID())->load() > 0.5f);
     multibandLimiter.prepare(sampleRate, getTotalNumOutputChannels(), samplesPerBlock);
 
     if (auto* p = parameters.getRawParameterValue(zl::id::THRESHOLD.getParamID()))
@@ -451,6 +468,9 @@ void ZeroLimitAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
         limiter.setAutoReleaseEnabled(autoRel);
     }
 
+    const bool bypassed = parameters.getRawParameterValue(zl::id::BYPASS.getParamID())->load() > 0.5f;
+    bypassSwitch.captureInput(buffer, getMainBusNumInputChannels(), bypassed);
+
     // --- 入力信号のコピー（破壊前に取る）---
     if (inputCopyBuffer.getNumChannels() != numChannels
         || inputCopyBuffer.getNumSamples() < numSamples)
@@ -515,6 +535,12 @@ void ZeroLimitAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
     {
         minGain = limiter.processBlock(buffer, gainA);
     }
+    // バイパス中に出る音には、リダクションが掛かっていない
+    if (bypassed)
+    {
+        minGain = 1.0f;
+        std::fill_n(gainA, numSamples, 1.0f);
+    }
     atomicMinFloat(minGainAccum, minGain);
 
     // --- 波形表示用：入力 |L|,|R| マージ済みサンプルを slice にダウンサンプルして FIFO へ ---
@@ -541,6 +567,8 @@ void ZeroLimitAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juc
         for (int ch = 0; ch < numChannels; ++ch)
             buffer.applyGain(ch, 0, numSamples, totalLin);
     }
+
+    bypassSwitch.apply(buffer);
 
     // --- 出力段メータ（Peak + RMS）---
     {

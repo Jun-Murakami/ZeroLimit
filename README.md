@@ -135,6 +135,7 @@ Debug builds load the WebUI from `http://127.0.0.1:5173`. Release builds embed t
 | `MODE`         | choice               | Single / Multi                     | **Multi**| Zero-latency wideband vs. multiband limiter.                          |
 | `BAND_COUNT`   | choice               | 3 Band / 4 Band / 5 Band           | **3**    | Active only when MODE = Multi.                                        |
 | `DISPLAY_MODE` | choice               | Metering / Waveform                | Metering | Center-panel visual: 5-bar meter array vs. oscilloscope waveform.     |
+| `BYPASS`       | bool                 | false / true                       | false    | Same as the host's bypass. The input passes through bit-identical; switching is a 10 ms crossfade. |
 
 ## Multiband details
 

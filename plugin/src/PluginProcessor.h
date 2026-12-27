@@ -13,6 +13,7 @@
 #include "dsp/Limiter.h"
 #include "dsp/MomentaryProcessor.h"
 #include "dsp/MultibandLimiter.h"
+#include "util/BypassSwitch.h"
 
 #if ZEROLIMIT_ENABLE_REMOTE
  #include "remote/ZeroLimitRemote.h"
@@ -50,6 +51,8 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
     void updateTrackProperties(const TrackProperties& properties) override;
+    // DAW のバイパスとスマホのバイパスボタンが、同じ BYPASS パラメータを動かすようにする
+    juce::AudioProcessorParameter* getBypassParameter() const override;
 
     // パラメータアクセス
     juce::AudioProcessorValueTreeState& getState() { return parameters; }
@@ -152,6 +155,8 @@ public:
 private:
     juce::AudioProcessorValueTreeState parameters;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
+    audioutil::BypassSwitch bypassSwitch; // audio thread のみ（prepare を除く）
 
     zl::dsp::ZeroLatencyLimiter limiter;
 

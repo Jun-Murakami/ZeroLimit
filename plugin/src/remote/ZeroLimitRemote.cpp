@@ -52,6 +52,7 @@ namespace zl::remote
             zl::id::BAND_COUNT.getParamID().toStdString(),
             zl::id::METERING_MODE.getParamID().toStdString(),
             zl::id::DISPLAY_MODE.getParamID().toStdString(),
+            zl::id::BYPASS.getParamID().toStdString(),
         };
         product.meterLayout.levelFields = levelFields();
         product.meterLayout.spectrumBins = 0;
