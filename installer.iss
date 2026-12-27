@@ -59,11 +59,11 @@ Name: "quicklaunchicon"; Description: "{cm:CreateQuickLaunchIcon}"; GroupDescrip
 
 [Files]
 ; Standalone Application
-Source: "build\plugin\ZeroLimit_artefacts\Release\Standalone\ZeroLimit.exe"; DestDir: "{code:GetStandalonePath}"; Flags: ignoreversion; Components: standalone
+Source: "releases\{#MyAppVersion}\Windows\ZeroLimit.exe"; DestDir: "{code:GetStandalonePath}"; Flags: ignoreversion; Components: standalone
 Source: "build\plugin\ZeroLimit_artefacts\Release\Standalone\*.dll"; DestDir: "{code:GetStandalonePath}"; Flags: ignoreversion skipifsourcedoesntexist; Components: standalone
 
 ; VST3 Plugin
-Source: "build\plugin\ZeroLimit_artefacts\Release\VST3\ZeroLimit.vst3\*"; DestDir: "{code:GetVST3Path}\ZeroLimit.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: vst3
+Source: "releases\{#MyAppVersion}\Windows\ZeroLimit.vst3\*"; DestDir: "{code:GetVST3Path}\ZeroLimit.vst3"; Flags: ignoreversion recursesubdirs createallsubdirs; Components: vst3
 
 ; CLAP Plugin — 単一ファイル（.clap = DLL に拡張子を付けたもの）
 Source: "releases\{#MyAppVersion}\Windows\ZeroLimit.clap"; DestDir: "{code:GetCLAPPath}"; Flags: ignoreversion; Components: clap
